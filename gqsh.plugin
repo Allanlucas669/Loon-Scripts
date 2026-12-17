@@ -1,0 +1,11 @@
+#!name = 锅圈食汇自动签到
+#!desc = 自动获取CK，每天08:20执行签到与积分任务
+#!author = Allanlucas669
+
+[Script]
+request if ${url} ~= /^https:\/\/apigw\.zzgqsh\.com\/mapp\/req\/customer\.(signInList|taskGroup)/ then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/GQSH_Loon.js") with tag="锅圈获取CK", timeout=20
+
+cron "20 9 * * *" then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/GQSH_Loon.js") with tag="锅圈签到与积分任务", timeout=300
+
+[MITM]
+hostname = apigw.zzgqsh.com
