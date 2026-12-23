@@ -1,0 +1,21 @@
+#!name = 阿里云社区每日任务
+#!desc = 阿里云社区签到、点赞、收藏、分享、评论等每日任务。首次需打开阿里云 App 首页 → 积分商城（或开发者社区 getUser 接口）捕获 Cookie；按作者建议每天 7:00 与 13:00 各执行一次。原脚本：Leiyiyan，内置 Env.js 已原生兼容 Loon。
+#!author = Leiyiyan（Loon 插件封装）
+#!tag = 签到,阿里云,积分
+#!type = normal
+#!loon_version = 3.5.1(983)
+
+[Argument]
+enabled = switch,true,type=boolean,tag=启用插件,desc=关闭后抓包与定时任务都不执行
+cron_am = input,"0 7 * * *",type=string,tag=上午执行时间,desc=五段 cron，默认 07:00（12 点前：签到、点赞、收藏、分享、评论）
+cron_pm = input,"0 13 * * *",type=string,tag=下午执行时间,desc=五段 cron，默认 13:00（12 点后：积分收取、取消点赞与收藏）
+
+[Script]
+# Cookie 捕获：getCookie() 需读取 $response.body，必须 requires_body=true
+response if ${url} ~= /^https?:\/\/developer\.aliyun\.com\/developer\/api\/my\/user\/getUser/ then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/aliyun_loon.js") with tag="阿里云Web Cookie", timeout=60, requires_body=true, enable=${enabled}
+# 每日任务（12 点前 / 12 点后各一次）
+cron ${cron_am} then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/aliyun_loon.js") with tag="阿里云社区任务-上午", timeout=300, enable=${enabled}
+cron ${cron_pm} then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/aliyun_loon.js") with tag="阿里云社区任务-下午", timeout=300, enable=${enabled}
+
+[Mitm]
+hostname = developer.aliyun.com
