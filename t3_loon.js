@@ -155,17 +155,30 @@ function t3ApplyToken(st, token, source) {
     return true;
 }
 
+let t3DiagAt = 0;
+function t3Diag(url, headers) {
+    // 节流诊断：30 秒最多一条，只看字段名不打印凭证值
+    const now = Date.now();
+    if (now - t3DiagAt < 30000) return;
+    t3DiagAt = now;
+    t3Log("抓包命中 " + String(url || "").slice(0, 120) + " | 请求头字段=" + Object.keys(headers || {}).join(","));
+}
+
 function t3CaptureRequest(req) {
     const headers = (req && req.headers) || {};
     const st = t3Defaults(t3Load());
     let changed = false;
     let token = t3Header(headers, "token").trim();
+    if (!token) token = t3Header(headers, "accesstoken").trim();
+    if (!token) token = t3Header(headers, "x-token").trim();
     if (!token && req && req.url) {
         const m = String(req.url).match(/[?&](?:miniToken|token)=([^&#]+)/);
         if (m) token = decodeURIComponent(m[1]);
     }
     if (token) {
         if (t3ApplyToken(st, token, "请求头")) changed = true;
+    } else {
+        t3Diag(req && req.url, headers);
     }
     const gray = t3Header(headers, "grayversion").trim();
     if (gray && st.grayVersion !== gray) { st.grayVersion = gray; changed = true; }
@@ -217,10 +230,11 @@ function t3CaptureBody(req) {
 function t3CaptureResponse(resp, reqUrl) {
     // Loon 的 $response 不含 url，需从 $request.url 传入
     const url = String(reqUrl || (resp && resp.url) || "");
-    if (!/wpn\/checkLogin/.test(url)) return;
     let j = null;
     try { j = JSON.parse(resp.body || ""); } catch (e) { return; }
-    if (!j || j.success !== true) return;
+    if (!j || typeof j !== "object") return;
+    // 兼容 success:true 与 code:200 两类登录响应，避免漏抓
+    if (j.success !== true && Number(j.code) !== 200) return;
     const d = j.data || {};
     const st = t3Defaults(t3Load());
     const token = d.token || d.accessToken || (d.data && d.data.token) || "";
@@ -231,6 +245,7 @@ function t3CaptureResponse(resp, reqUrl) {
     if (d.uuid && st.uuid !== d.uuid) { st.uuid = d.uuid; changed = true; }
     if (d.mobile && st.mobile !== d.mobile) { st.mobile = d.mobile; changed = true; }
     if (changed) t3Save(st);
+    else if (/checkLogin|refreshToken|refresh/i.test(url)) t3Log("响应抓包命中，但未提取到 token（需检查响应结构）");
 }
 
 function t3Http(method, url, body, headers) {
