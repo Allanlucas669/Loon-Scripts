@@ -1,0 +1,19 @@
+#!name = 途虎养车每日签到
+#!desc = 途虎养车每日签到领积分，支持多账号。首次需打开途虎养车小程序 → 积分页面，捕获 authorization 与 blackbox 请求头。原脚本：@FoKit，修复 blackBox by @Sliverkiss，内置 Env.js 已原生兼容 Loon。
+#!author = @FoKit / @Sliverkiss（Loon 插件封装）
+#!tag = 签到,途虎养车,积分
+#!type = normal
+#!loon_version = 3.5.1(983)
+
+[Argument]
+enabled = switch,true,type=boolean,tag=启用插件,desc=关闭后抓包与定时签到都不执行
+cron = input,"17 7 * * *",type=string,tag=执行时间,desc=五段 cron：分 时 日 月 周，默认每天 07:17
+
+[Script]
+# 捕获 authorization(Token) 与 blackbox：均在请求头，无需 requires_body
+request if ${url} ~= /^https?:\/\/api\.tuhu\.cn\/User\/GetInternalCenterInfo/ then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/tuhu_loon.js") with tag="途虎养车获取Token", timeout=20, enable=${enabled}
+# 每日签到（软件 + 微信双渠道）
+cron ${cron} then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/tuhu_loon.js") with tag="途虎养车每日签到", timeout=300, enable=${enabled}
+
+[Mitm]
+hostname = *.tuhu.cn
