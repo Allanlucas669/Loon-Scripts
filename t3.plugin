@@ -11,11 +11,11 @@ cron = input,"18 9 * * *",type=string,tag=执行时间,desc=五段 cron：分 �
 
 [Script]
 # 抓包 CK 与定位信息：需读取请求体，必须 requires_body=true
-request if ${url} ~= /^https:\/\/passenger\.t3go\.cn\// then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/t3_loon.js") with tag="T3打车CK捕获-请求", timeout=20, requires_body=true, enable=${enabled}
-# 登录响应捕获 token / refreshToken：放宽到全站，脚本内按响应内容判断，需 requires_body=true
-response if ${url} ~= /^https:\/\/passenger\.t3go\.cn\// then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/t3_loon.js") with tag="T3打车CK捕获-响应", timeout=20, requires_body=true, enable=${enabled}
+request if ${url} ~= /^https?:\/\/([a-z0-9-]+\.)*t3go\.cn\// then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/t3_loon.js") with tag="T3打车CK捕获-请求", timeout=20, requires_body=true, enable=${enabled}
+# 登录响应捕获 token / refreshToken：放宽到 *.t3go.cn，脚本内递归扫描任意 token 字段，需 requires_body=true
+response if ${url} ~= /^https?:\/\/([a-z0-9-]+\.)*t3go\.cn\// then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/t3_loon.js") with tag="T3打车CK捕获-响应", timeout=20, requires_body=true, enable=${enabled}
 # 定时签到与福气任务
 cron ${cron} then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/t3_loon.js") with tag="T3打车签到与福气任务", timeout=300, enable=${enabled}
 
 [Mitm]
-hostname = passenger.t3go.cn
+hostname = *.t3go.cn

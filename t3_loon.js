@@ -139,15 +139,24 @@ function t3ScanLocation(obj, out, depth) {
     }
 }
 
+const T3_TOKEN_HEADERS = [
+    "token", "accesstoken", "access-token", "x-token", "x-access-token",
+    "x-t3-token", "t3-token", "mini-token", "x-mini-token",
+    "authorization", "x-authorization", "auth"
+];
+
 function t3ApplyToken(st, token, source) {
     token = String(token || "").trim();
-    if (!token || token.length < 8 || token.length > 500 || !/^[A-Za-z0-9._~+/=%:-]+$/.test(token)) return false;
+    if (/^Bearer\s+/i.test(token)) token = token.replace(/^Bearer\s+/i, "").trim();
+    if (!token || token.length < 6 || token.length > 2000) return false;
+    // Loon 兼容：放宽字符限制，只要求无空白字符，避免带特殊符号的 token 被静默丢弃
+    if (/\s/.test(token)) return false;
     if (st.token === token) return false;
     const first = !st.token;
     st.token = token;
     st.updatedAt = Date.now();
     t3Save(st);
-    t3Log("CK 已" + (first ? "获取" : "更新") + "（" + source + "）");
+    t3Log("CK 已" + (first ? "获取" : "更新") + "（" + source + "，长度 " + token.length + "）");
     try {
         if (first) t3Notify("CK 获取成功", "登录凭证已自动保存，将每日签到并完成福气任务");
         else t3Notify("CK 已更新", "登录凭证已自动更新");
@@ -156,29 +165,60 @@ function t3ApplyToken(st, token, source) {
 }
 
 let t3DiagAt = 0;
-function t3Diag(url, headers) {
-    // 节流诊断：30 秒最多一条，只看字段名不打印凭证值
+function t3Diag(stage, req, resp) {
+    // 节流诊断：5 秒最多一条，只看字段名/长度，不打印凭证值
     const now = Date.now();
-    if (now - t3DiagAt < 30000) return;
+    if (now - t3DiagAt < 5000) return;
     t3DiagAt = now;
-    t3Log("抓包命中 " + String(url || "").slice(0, 120) + " | 请求头字段=" + Object.keys(headers || {}).join(","));
+    const headers = (req && req.headers) || {};
+    const keys = Object.keys(headers);
+    const hit = [];
+    for (let i = 0; i < T3_TOKEN_HEADERS.length; i++) {
+        const v = t3Header(headers, T3_TOKEN_HEADERS[i]);
+        if (v) hit.push(T3_TOKEN_HEADERS[i] + "(len=" + v.length + ")");
+    }
+    const st = t3Load();
+    let line = "[T3诊断] " + stage + " " + String((req && req.method) || "") + " "
+        + String((req && req.url) || "").slice(0, 130)
+        + " | 头字段=" + keys.join(",")
+        + " | 凭证头=" + (hit.length ? hit.join(";") : "无")
+        + " | 已存CK=" + (st.token ? "有(" + st.token.length + ")" : "无");
+    if (stage === "response") {
+        const body = (resp && resp.body) || "";
+        let top = "";
+        let hasToken = false;
+        try {
+            const j = JSON.parse(body);
+            top = j && typeof j === "object" ? Object.keys(j).join(",") : "非对象";
+            hasToken = /token|accessToken|refreshToken/i.test(body);
+        } catch (e) { top = "非JSON(len=" + body.length + ")"; }
+        line += " | status=" + String((resp && resp.status) || (resp && resp.statusCode) || "?")
+            + " | 响应字段=" + top + " | 响应含token=" + (hasToken ? "是" : "否");
+    }
+    t3Log(line);
 }
 
 function t3CaptureRequest(req) {
     const headers = (req && req.headers) || {};
     const st = t3Defaults(t3Load());
     let changed = false;
-    let token = t3Header(headers, "token").trim();
-    if (!token) token = t3Header(headers, "accesstoken").trim();
-    if (!token) token = t3Header(headers, "x-token").trim();
+    let token = "";
+    let tokenFrom = "";
+    for (let i = 0; i < T3_TOKEN_HEADERS.length; i++) {
+        const v = t3Header(headers, T3_TOKEN_HEADERS[i]).trim();
+        if (v) { token = v; tokenFrom = "请求头 " + T3_TOKEN_HEADERS[i]; break; }
+    }
     if (!token && req && req.url) {
-        const m = String(req.url).match(/[?&](?:miniToken|token)=([^&#]+)/);
-        if (m) token = decodeURIComponent(m[1]);
+        const m = String(req.url).match(/[?&](?:miniToken|token|accessToken)=([^&#]+)/);
+        if (m) { token = decodeURIComponent(m[1]); tokenFrom = "URL参数"; }
     }
     if (token) {
-        if (t3ApplyToken(st, token, "请求头")) changed = true;
+        if (!t3ApplyToken(st, token, tokenFrom)) {
+            t3Diag("request", req, null);
+            t3Log("疑似凭证未通过校验（长度 " + String(token).length + "，来源 " + tokenFrom + "）");
+        }
     } else {
-        t3Diag(req && req.url, headers);
+        t3Diag("request", req, null);
     }
     const gray = t3Header(headers, "grayversion").trim();
     if (gray && st.grayVersion !== gray) { st.grayVersion = gray; changed = true; }
@@ -227,25 +267,55 @@ function t3CaptureBody(req) {
     if (changed) t3Save(st);
 }
 
-function t3CaptureResponse(resp, reqUrl) {
+function t3ScanTokens(obj, found, depth) {
+    if (!obj || typeof obj !== "object" || depth > 5) return;
+    const keys = Object.keys(obj);
+    for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        const lk = k.toLowerCase();
+        const v = obj[k];
+        if (v && typeof v === "object") { t3ScanTokens(v, found, depth + 1); continue; }
+        if (typeof v !== "string" && typeof v !== "number") continue;
+        const s = String(v).trim();
+        if (!s) continue;
+        if (lk === "token" || lk === "accesstoken" || lk === "access_token") {
+            if (!found.token) found.token = s;
+        } else if (lk === "refreshtoken" || lk === "refresh_token") {
+            if (!found.rt) found.rt = s;
+        } else if (/token/i.test(lk) && !/refresh/i.test(lk) && s.length >= 16 && !found.token) {
+            found.token = s;
+        }
+    }
+}
+
+function t3CaptureResponse(resp, req, reqUrl) {
     // Loon 的 $response 不含 url，需从 $request.url 传入
     const url = String(reqUrl || (resp && resp.url) || "");
+    const body = (resp && resp.body) || "";
     let j = null;
-    try { j = JSON.parse(resp.body || ""); } catch (e) { return; }
-    if (!j || typeof j !== "object") return;
-    // 兼容 success:true 与 code:200 两类登录响应，避免漏抓
-    if (j.success !== true && Number(j.code) !== 200) return;
-    const d = j.data || {};
+    try { j = JSON.parse(body); } catch (e) {
+        t3Diag("response", req, resp);
+        return;
+    }
+    if (!j || typeof j !== "object") {
+        t3Diag("response", req, resp);
+        return;
+    }
+    const found = { token: "", rt: "" };
+    t3ScanTokens(j, found, 0);
     const st = t3Defaults(t3Load());
-    const token = d.token || d.accessToken || (d.data && d.data.token) || "";
-    const rt = d.refreshToken || d.refresh_token || (d.data && d.data.refreshToken) || "";
     let changed = false;
-    if (token) { if (t3ApplyToken(st, token, "登录响应")) changed = true; }
-    if (rt && st.refreshToken !== rt) { st.refreshToken = rt; changed = true; }
+    let applied = false;
+    if (found.token) {
+        applied = t3ApplyToken(st, found.token, "登录响应");
+        if (applied) changed = true;
+    }
+    if (found.rt && st.refreshToken !== found.rt) { st.refreshToken = found.rt; changed = true; }
+    const d = j.data || {};
     if (d.uuid && st.uuid !== d.uuid) { st.uuid = d.uuid; changed = true; }
     if (d.mobile && st.mobile !== d.mobile) { st.mobile = d.mobile; changed = true; }
     if (changed) t3Save(st);
-    else if (/checkLogin|refreshToken|refresh/i.test(url)) t3Log("响应抓包命中，但未提取到 token（需检查响应结构）");
+    if (!applied) t3Diag("response", req, resp);
 }
 
 function t3Http(method, url, body, headers) {
@@ -785,8 +855,8 @@ async function t3Execute() {
 
 if (typeof $response !== "undefined" && $response) {
     try {
-        const reqUrl = (typeof $request !== "undefined" && $request && $request.url) || "";
-        t3CaptureResponse($response, reqUrl);
+        const req = (typeof $request !== "undefined" && $request) || {};
+        t3CaptureResponse($response, req, req.url || "");
     } catch (e) { t3Log("CK 保存失败：" + t3Error(e)); }
     $done({});
 } else if (typeof $request !== "undefined" && $request) {
