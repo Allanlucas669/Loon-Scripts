@@ -1,0 +1,19 @@
+#!name = QQ音乐签到与金币领奖
+#!desc = 自动捕获 QQ 音乐登录状态，每 5 分钟轮转执行签到、领取可领奖励与抽奖。首次需打开 QQ 音乐进入金币签到页一次。原脚本：TG@ZenMoFiShi，Loon 插件适配。
+#!author = TG@ZenMoFiShi（Loon 适配）
+#!tag = 签到,QQ音乐,金币
+#!type = normal
+#!loon_version = 3.5.1(983)
+
+[Argument]
+enabled = switch,true,type=boolean,tag=启用插件,desc=关闭后抓包与定时任务都不执行
+cron = input,"*/5 * * * *",type=string,tag=任务频率,desc=五段 cron，默认每 5 分钟一轮（与原脚本 0,5,10,... 等价）；脚本内置 50 秒时间预算和 2 秒间隔
+
+[Script]
+# 抓包 CK：capture() 需要解析 $request.body，必须 requires_body=true
+request if ${url} ~= /^https:\/\/u6\.y\.qq\.com\/cgi-bin\/musics\.fcg\?(?:[^&]*&)*_webcgikey=GetSignInSummary(?:_[A-Za-z0-9_]+)?(?:&|$)/ then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/qqmusic_loon.js") with tag="QQ音乐登录状态捕获", timeout=20, requires_body=true, enable=${enabled}
+# 定时签到、领奖、抽奖
+cron ${cron} then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/qqmusic_loon.js") with tag="QQ音乐全部任务", timeout=300, enable=${enabled}
+
+[Mitm]
+hostname = %APPEND% u6.y.qq.com
