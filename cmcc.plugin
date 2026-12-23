@@ -1,0 +1,25 @@
+#!name = 中国移动签到
+#!desc = 自动捕获中国移动 CK 并每日定时签到领奖。首次需打开中国移动 App → 我的 → 签到有礼进入签到页一次。原脚本：TG@ZenMoFiShi，Loon 插件适配。
+#!author = TG@ZenMoFiShi（Loon 适配）
+#!tag = 签到,中国移动,积分
+#!type = normal
+#!loon_version = 3.5.1(983)
+
+[Argument]
+enabled = switch,true,type=boolean,tag=启用插件,desc=关闭后抓包与定时签到都不执行
+cron = input,"5 8 * * *",type=string,tag=签到时间,desc=五段 cron：分 时 日 月 周，默认每天 08:05；例如 0 9 * * * 是每天 9:00
+
+[Script]
+# 抓包 CK（请求体阶段）：appTokenLogin / autoLogin 需要从 body 解析
+request if ${url} ~= /^https:\/\/(wx\.10086\.cn\/qwhdsso\/appTokenLogin|client\.app\.coc\.10086\.cn\/biz-orange\/LN\/.+\/autoLogin)/ then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/cmcc_sign_loon.js") with tag="中国移动CK捕获-请求", timeout=20, requires_body=true, enable=${enabled}
+# 抓包 CK（请求头阶段）：活动接口从 Cookie 里取 QWHD_SESSION_TOKEN
+request if ${url} ~= /^https:\/\/wx\.10086\.cn\/qwhdhub\/api\/mark\// then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/cmcc_sign_loon.js") with tag="中国移动CK捕获-请求头", timeout=20, enable=${enabled}
+# 抓包 CK（响应体阶段）：登录响应里的 JSESSIONID / jwt
+response if ${url} ~= /^https:\/\/(wx\.10086\.cn\/qwhdsso\/appTokenLogin|client\.app\.coc\.10086\.cn\/biz-orange\/LN\/.+\/autoLogin)/ then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/cmcc_sign_loon.js") with tag="中国移动CK捕获-响应", timeout=20, requires_body=true, enable=${enabled}
+# 抓包 CK（响应头阶段）：活动页下发的 QWHD_SESSION_TOKEN
+response if ${url} ~= /^https:\/\/wx\.10086\.cn\/qwhdhub\/qwhdmark\// then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/cmcc_sign_loon.js") with tag="中国移动CK捕获-响应头", timeout=20, enable=${enabled}
+# 定时签到任务
+cron ${cron} then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/cmcc_sign_loon.js") with tag="中国移动每日签到", timeout=300, enable=${enabled}
+
+[Mitm]
+hostname = %APPEND% wx.10086.cn, client.app.coc.10086.cn
