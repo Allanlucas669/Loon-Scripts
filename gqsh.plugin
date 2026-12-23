@@ -1,0 +1,19 @@
+#!name = 锅圈食汇签到与积分任务
+#!desc = 自动捕获锅圈食汇登录凭证，每日定时签到并领取可自动完成的积分任务。首次需打开锅圈食汇小程序会员/任务中心一次。原脚本：TG@ZenMoFiShi，Loon 插件适配。
+#!author = TG@ZenMoFiShi（Loon 适配）
+#!tag = 签到,锅圈食汇,积分
+#!type = normal
+#!loon_version = 3.5.1(983)
+
+[Argument]
+enabled = switch,true,type=boolean,tag=启用插件,desc=关闭后抓包与定时任务都不执行
+cron = input,"20 8 * * *",type=string,tag=执行时间,desc=五段 cron：分 时 日 月 周，默认每天 08:20；例如 0 9 * * * 是每天 9:00
+
+[Script]
+# 抓包 CK：token 在请求头里，不需要 requires_body
+request if ${url} ~= /^https:\/\/apigw\.zzgqsh\.com\/mapp\/req\/customer\.(signInList|taskGroup)/ then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/gqsh_loon.js") with tag="锅圈登录凭证捕获", timeout=20, enable=${enabled}
+# 定时签到与积分任务
+cron ${cron} then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/gqsh_loon.js") with tag="锅圈签到与积分任务", timeout=300, enable=${enabled}
+
+[Mitm]
+hostname = %APPEND% apigw.zzgqsh.com
