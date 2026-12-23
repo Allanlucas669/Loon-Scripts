@@ -1,0 +1,19 @@
+#!name = 拼多多打卡（自动获取 CK）
+#!desc = 自动捕获拼多多 CK，每日定时打卡 + 消费券点亮。首次需打开拼多多 → 百亿补贴会员页（打卡页）一次。原脚本：TG@ZenMoFiShi，Loon 插件适配。
+#!author = TG@ZenMoFiShi（Loon 适配）
+#!tag = 签到,拼多多,打卡
+#!type = normal
+#!loon_version = 3.5.1(983)
+
+[Argument]
+enabled = switch,true,type=boolean,tag=启用插件,desc=关闭后抓包与定时打卡都不执行
+cron = input,"18 8 * * *",type=string,tag=打卡时间,desc=五段 cron：分 时 日 月 周，默认每天 08:18；例如 0 9 * * * 是每天 9:00
+
+[Script]
+# 抓包 CK：原 QX 三条 script-request-header 规则合并为一条（Loon HTTP 脚本第一条命中，脚本内按 host 自行分流）
+request if ${url} ~= /^https:\/\/(m\.pinduoduo\.net\/|api\.pinduoduo\.com\/api\/|mobile\.yangkeduo\.com\/)/ then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/pdddk_loon.js") with tag="拼多多CK捕获", timeout=20, enable=${enabled}
+# 定时打卡 + 消费券点亮
+cron ${cron} then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/pdddk_loon.js") with tag="拼多多每日打卡", timeout=300, enable=${enabled}
+
+[Mitm]
+hostname = %APPEND% m.pinduoduo.net, api.pinduoduo.com, mobile.yangkeduo.com
