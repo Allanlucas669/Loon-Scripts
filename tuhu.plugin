@@ -10,8 +10,8 @@ enabled = switch,true,type=boolean,tag=启用插件,desc=关闭后抓包与定�
 cron = input,"17 7 * * *",type=string,tag=执行时间,desc=五段 cron：分 时 日 月 周，默认每天 07:17
 
 [Script]
-# 捕获 authorization(Token) 与 blackbox：均在请求头，无需 requires_body
-request if ${url} ~= /^https?:\/\/api\.tuhu\.cn\/User\/GetInternalCenterInfo/ then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/tuhu_loon.js") with tag="途虎养车获取Token", timeout=20, enable=${enabled}
+# 捕获 authorization(Token) 与 blackbox：放宽到 *.tuhu.cn，脚本内按请求头字段提取，无需 requires_body
+request if ${url} ~= /^https?:\/\/([a-z0-9-]+\.)*tuhu\.cn\// then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/tuhu_loon.js") with tag="途虎养车获取Token", timeout=20, enable=${enabled}
 # 每日签到（软件 + 微信双渠道）
 cron ${cron} then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/tuhu_loon.js") with tag="途虎养车每日签到", timeout=300, enable=${enabled}
 

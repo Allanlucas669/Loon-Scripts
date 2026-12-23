@@ -233,9 +233,55 @@ async function getIntegral() {
     $.messages.push(msg), $.log(msg);
 }
 
+// ===== Loon 适配增强：全 *.tuhu.cn 域名抓 authorization / blackbox + 诊断 =====
+function tuhuLoonCapture() {
+    try {
+        const req = $request || {};
+        const headers = ObjectKeys2LowerCase(req.headers || {});
+        const keys = Object.keys(headers);
+        let auth = '';
+        const authKeys = ['authorization', 'x-authorization', 'token', 'x-token', 'access-token', 'usersession', 'user-session'];
+        for (let i = 0; i < authKeys.length; i++) {
+            const v = String(headers[authKeys[i]] || '').trim();
+            if (v) { auth = v; break; }
+        }
+        const bb = String(headers['blackbox'] || '').trim();
+        let changed = false;
+        if (bb && bb !== $.getdata('tuhu_blackbox')) {
+            $.setdata(bb, 'tuhu_blackbox');
+            changed = true;
+        }
+        let arr = [];
+        try { arr = JSON.parse($.getdata('tuhu_token') || '[]') || []; } catch (e) { arr = []; }
+        if (!Array.isArray(arr)) arr = [];
+        if (auth && arr.indexOf(auth) < 0) {
+            arr.push(auth);
+            $.setdata($.toStr(arr), 'tuhu_token');
+            changed = true;
+            $.msg($.name, '', 'Token 获取成功。🎉');
+        }
+        // 节流诊断：5 秒最多一条，只打印字段名与长度，不打印凭证值
+        const now = Date.now();
+        const last = Number($.getdata('tuhu_diag_last') || 0);
+        if (now - last >= 5000) {
+            $.setdata(String(now), 'tuhu_diag_last');
+            console.log('[途虎诊断] ' + String(req.method || '') + ' ' + String(req.url || '').slice(0, 140)
+                + ' | 头字段=' + keys.join(',')
+                + ' | authorization=' + (auth ? '有(len=' + auth.length + ')' : '无')
+                + ' | blackbox=' + (bb ? '有' : '无')
+                + ' | 已存账号=' + arr.length);
+        }
+        return changed;
+    } catch (e) {
+        console.log('[途虎诊断] 抓包异常: ' + (e && e.message || e));
+        return false;
+    }
+}
+
 // 脚本执行入口
 // Loon 适配：HTTP Request 脚本中 $.done() 会中断请求，必须用 $.done({}) 放行
 if (typeof $request !== `undefined`) {
+    tuhuLoonCapture();
     GetCookie();
     $.done({});
 } else {
