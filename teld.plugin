@@ -1,0 +1,19 @@
+#!name = 特来电签到与CK自动刷新
+#!desc = 特来电小程序每日签到，自动获取并刷新登录态；只签已在小程序开始打卡的奖品。首次需打开特来电小程序「我的 → 签到」选好奖品并开始打卡，再进入签到页一次完成凭证捕获。原脚本：TG@ZenMoFiShi，Loon 插件适配。
+#!author = TG@ZenMoFiShi（Loon 适配）
+#!tag = 签到,特来电,充电
+#!type = normal
+#!loon_version = 3.5.1(983)
+
+[Argument]
+enabled = switch,true,type=boolean,tag=启用插件,desc=关闭后抓包与定时签到都不执行
+cron = input,"25 8 * * *",type=string,tag=执行时间,desc=五段 cron：分 时 日 月 周，默认每天 08:25
+
+[Script]
+# 抓包登录态与城市信息：脚本读取 $request.body，必须 requires_body=true
+request if ${url} ~= /^https?:\/\/([a-z0-9-]+\.)*teld\.(?:cn|cc)\// then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/teld_loon.js") with tag="特来电CK捕获", timeout=20, requires_body=true, enable=${enabled}
+# 定时签到与 CK 刷新
+cron ${cron} then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/teld_loon.js") with tag="特来电签到与CK刷新", timeout=300, enable=${enabled}
+
+[Mitm]
+hostname = *.teld.cn, *.teld.cc
