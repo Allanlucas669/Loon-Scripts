@@ -1,0 +1,19 @@
+#!name = 小米抽奖签到
+#!desc = 小米商城 → 狂欢礼 → 抽奖活动页抓 Cookie 与活动配置，定时完成签到/分享/浏览任务并用完抽奖次数。原脚本：MaYIHEI，原生已兼容 Loon。
+#!author = MaYIHEI（Loon 插件封装）
+#!tag = 签到,小米,抽奖
+#!type = normal
+#!loon_version = 3.5.1(983)
+
+[Argument]
+enabled = switch,true,type=boolean,tag=启用插件,desc=关闭后抓包与定时签到都不执行
+cron = input,"30 8 * * *",type=string,tag=执行时间,desc=五段 cron：分 时 日 月 周，默认每天 08:30
+
+[Script]
+# 抓取 Cookie 与活动配置：需读取请求体，必须 requires_body=true
+request if ${url} ~= /^https:\/\/shop-api\.retail\.mi\.com\/mtop\/navi\/venue\/batch/i then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/milottery_loon.js") with tag="小米抽奖Cookie", img_url="https://raw.githubusercontent.com/MaYIHEI/pin/refs/heads/main/app/mishop.png", timeout=20, requires_body=true, enable=${enabled}
+# 每日签到与抽奖任务
+cron ${cron} then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/milottery_loon.js") with tag="小米抽奖签到", img_url="https://raw.githubusercontent.com/MaYIHEI/pin/refs/heads/main/app/mishop.png", timeout=360, enable=${enabled}
+
+[Mitm]
+hostname = shop-api.retail.mi.com
