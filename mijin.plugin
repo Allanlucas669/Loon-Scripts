@@ -1,21 +1,20 @@
-#!name = 米金商城每日签到（小米）
-#!desc = 小米商城 → 米金商城每日签到。半自动抓包+重放版：首次手动点一次签到，插件自动锁定真实签到请求，之后定时重放。同时打印节流诊断日志便于定位接口。与「小米抽奖」插件可并存。
+#!name = 米金商城抓包诊断（小米）
+#!desc = 临时诊断插件：记录小米商城「米金商城」的签到与浏览任务真实请求，用于定制正式签到脚本。只抓包不重放，与「小米抽奖」插件并存。拿到真实接口后请关闭或删除本插件。
 #!author = Loon 插件适配
-#!tag = 签到,小米,米金
+#!tag = 诊断,小米,米金
 #!type = normal
 #!loon_version = 3.5.1(983)
 
 [Argument]
-enabled = switch,true,type=boolean,tag=启用插件,desc=关闭后抓包与定时签到都不执行
-cron = input,"30 8 * * *",type=string,tag=执行时间,desc=五段 cron：分 时 日 月 周，默认每天 08:30
+enabled = switch,true,type=boolean,tag=启用抓包,desc=定位完成后请关闭
 
 [Script]
-# 请求阶段：捕获 Cookie 与候选请求，打印诊断日志（负向预查排除小米抽奖的 venue/batch，避免抢规则）
+# 请求阶段：记录 POST 和强签到特征请求，打印 URL 与请求体摘要
 request if ${url} ~= /^https?:\/\/([a-z0-9-]+\.)*mi\.com\/(?!.*mtop\/navi\/venue\/batch)/ then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/mijin_loon.js") with tag="米金商城抓包-请求", timeout=20, enable=${enabled}
-# 响应阶段：以「签到成功」响应反查并锁定真实签到请求
+# 响应阶段：仅对强签到特征接口打印响应前 500 字
 response if ${url} ~= /^https?:\/\/([a-z0-9-]+\.)*mi\.com\/(?!.*mtop\/navi\/venue\/batch)/ then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/mijin_loon.js") with tag="米金商城抓包-响应", timeout=20, requires_body=true, enable=${enabled}
-# 定时重放已锁定的签到请求
-cron ${cron} then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/mijin_loon.js") with tag="米金商城签到", timeout=300, enable=${enabled}
+# 定时汇总候选（不执行签到）
+cron "30 8 * * *" then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/mijin_loon.js") with tag="米金商城候选汇总", timeout=60, enable=${enabled}
 
 [Mitm]
 hostname = *.mi.com
