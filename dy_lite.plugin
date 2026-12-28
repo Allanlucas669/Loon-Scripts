@@ -1,0 +1,18 @@
+#!name = 抖音极速版每日签到
+#!desc = 抖音极速版「赚钱 → 每日签到」每日自动签到。首次需打开抖音极速版，进入赚钱页手动点一次「每日签到」让 Loon 锁定真实请求；之后定时任务原样重放。因抖音系接口带动态签名，若提示签名失效请重新手动点一次签到刷新快照。注意：与 dy_mall.plugin（抖音商城）规则重叠，两者不要同时启用。
+#!author = Loon 插件适配
+#!tag = 签到,抖音极速版,赚钱
+#!type = normal
+#!loon_version = 3.5.1(983)
+
+[Argument]
+enabled = switch,true,type=boolean,tag=启用插件,desc=关闭后抓包与定时签到都不执行
+cron = input,"30 8 * * *",type=string,tag=签到时间,desc=五段 cron，默认每天 08:30
+
+[Script]
+request if ${url} ~= /^https?:\/\/([a-z0-9-]+\.)*(snssdk\.com|amemv\.com|douyin\.com|bytedance\.net)\// then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/dy_lite_loon.js") with tag="抖音极速版抓包-请求", timeout=20, enable=${enabled}
+response if ${url} ~= /^https?:\/\/([a-z0-9-]+\.)*(snssdk\.com|amemv\.com|douyin\.com|bytedance\.net)\// then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/dy_lite_loon.js") with tag="抖音极速版抓包-响应", timeout=20, requires_body=true, enable=${enabled}
+cron ${cron} then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/dy_lite_loon.js") with tag="抖音极速版每日签到", timeout=300, enable=${enabled}
+
+[Mitm]
+hostname = *.snssdk.com, *.amemv.com, *.douyin.com, *.bytedance.net
