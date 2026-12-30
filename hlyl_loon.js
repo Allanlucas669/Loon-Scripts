@@ -3,7 +3,7 @@
 @Name：活力伊利签到（Loon 插件适配版）
 @Author：TG@ZenMoFiShi
 @Version：1.0.0
-@Desc：微信「伊利之家」小程序每日签到，按北京时间复查签到记录，显示日签和连签奖励、本月签到天数、积分与成长值。首次使用或登录失效时，开启重写和 MitM 后打开小程序首页。登录态保存在本机，脚本不能独立续期。
+@Desc：微信「活力伊利」小程序每日签到，按北京时间复查签到记录，显示日签和连签奖励、本月签到天数、积分与成长值。首次使用或登录失效时，开启重写和 MitM 后打开小程序首页。登录态保存在本机，脚本不能独立续期。
 Loon 适配：$prefs -> $persistentStore，$notify -> $notification.post，$task.fetch -> hlylHttpFetch($httpClient)。
 Loon 插件配置见 hlyl.plugin。
 */
