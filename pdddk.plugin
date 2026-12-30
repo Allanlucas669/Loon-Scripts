@@ -1,6 +1,7 @@
 #!name = 拼多多打卡（自动获取 CK）
-#!desc = 自动捕获拼多多 CK，每日定时打卡 + 消费券点亮。首次需打开拼多多 → 百亿补贴会员页（打卡页）一次。原脚本：TG@ZenMoFiShi，Loon 插件适配。
+#!desc = 自动捕获拼多多 CK，每日定时打卡 + 消费券点亮。首次需打开拼多多 → 百亿补贴会员页（打卡页）一次。原脚本：TG@ZenMoFiShi（Quantumult X 版 v1.2.0），Loon 适配。
 #!author = TG@ZenMoFiShi（Loon 适配）
+#!homepage = https://github.com/Allanlucas669/Loon-Scripts
 #!tag = 签到,拼多多,打卡
 #!type = normal
 #!loon_version = 3.5.1(983)
@@ -8,12 +9,14 @@
 [Argument]
 enabled = switch,true,type=boolean,tag=启用插件,desc=关闭后抓包与定时打卡都不执行
 cron = input,"18 8 * * *",type=string,tag=打卡时间,desc=五段 cron：分 时 日 月 周，默认每天 08:18；例如 0 9 * * * 是每天 9:00
+debug = switch,false,type=boolean,tag=抓包调试日志,desc=开启后在脚本日志记录请求路径与凭证字段有无（不记录凭证值），排查 CK 抓不到时打开
 
 [Script]
-# 抓包 CK：放宽到拼多多主域全子域（沿用 T3/途虎经验），脚本内按 host 自行分流
-request if ${url} ~= /^https?:\/\/([a-z0-9-]+\.)*(pinduoduo\.net|pinduoduo\.com|yangkeduo\.com)\// then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/pdddk_loon.js") with tag="拼多多CK捕获", timeout=20, enable=${enabled}
+# 抓包 CK（与原 Quantumult X 版三条 rewrite 规则一致，合并为一条）
+request if ${url} ~= /^https:\/\/(m\.pinduoduo\.net\/|api\.pinduoduo\.com\/api\/|mobile\.yangkeduo\.com\/)/ then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/pdddk_loon.js?v=1.2.0-loon.1", {${debug}}) with tag="拼多多CK捕获", timeout=20, enable=${enabled}
+
 # 定时打卡 + 消费券点亮
-cron ${cron} then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/pdddk_loon.js") with tag="拼多多每日打卡", timeout=300, enable=${enabled}
+cron ${cron} then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/pdddk_loon.js?v=1.2.0-loon.1") with tag="拼多多每日打卡", timeout=300, enable=${enabled}
 
 [Mitm]
-hostname = *.pinduoduo.net, *.pinduoduo.com, *.yangkeduo.com
+hostname = m.pinduoduo.net, api.pinduoduo.com, mobile.yangkeduo.com

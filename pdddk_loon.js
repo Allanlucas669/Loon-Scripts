@@ -1,14 +1,17 @@
 //2026/12/21
 /*
 @Name：拼多多打卡（Loon 插件适配版，自动获取 CK）
-@Author：TG@ZenMoFiShi
-@Version：1.2.0
-说明：原 Quantumult X 脚本，已适配 Loon API（$persistentStore / $notification.post / $httpClient）。
-      3 条 request-header 规则在 Loon 中合并为一条；脚本内部自动分流抓包与定时任务。
-      Loon 插件配置见 pdddk.plugin，MITM hostname = *.pinduoduo.net, *.pinduoduo.com, *.yangkeduo.com
+@Author：TG@ZenMoFiShi（原 Quantumult X 脚本，Loon 适配）
+@Version：1.2.0-loon.1
+说明：由 Quantumult X 版 pdddk.js v1.2.0 适配 Loon API：
+      $prefs -> $persistentStore，$notify -> $notification.post，$task.fetch -> $httpClient。
+      抓包规则与原版一致（m.pinduoduo.net / api.pinduoduo.com/api/ / mobile.yangkeduo.com），
+      定时任务默认每天 08:18，见同仓库 pdddk.plugin。
+      另修复：api 域 Cookie 中的 token/uid 兜底读取；Loon 无可靠 clearTimeout 时的兼容。
 */
 
-// ===== Loon 适配层：把 $httpClient 包装成 $task.fetch 风格的 Promise =====
+
+// ===== Loon 适配层：把 $httpClient 包装成 Promise（原 $task.fetch 风格）=====
 function pddFetch(options) {
     return new Promise((resolve, reject) => {
         const method = String((options && options.method) || "GET").toUpperCase();
@@ -25,11 +28,16 @@ function pddFetch(options) {
             const resp = response || {};
             resolve({
                 statusCode: resp.status != null ? resp.status : resp.statusCode,
-                headers: resp.headers || resp,
+                headers: resp.headers || {},
                 body: data != null ? data : (resp.body || "")
             });
         });
     });
+}
+
+function pddClearTimer(timer) {
+    // Loon 运行时不保证提供 clearTimeout，直接调用可能抛错并中断 Promise
+    try { if (typeof clearTimeout === "function") pddClearTimer(timer); } catch (e) {}
 }
 
 const PDD_NAME = "拼多多打卡";
@@ -139,17 +147,6 @@ function pddParseQuery(url) {
     return out;
 }
 
-// 诊断节流：只报字段有无，不打印凭证值
-const PDD_DIAG_KEY = "pdd_diag_last";
-function pddDiag(line) {
-    const now = Date.now();
-    let last = 0;
-    try { last = Number($persistentStore.read(PDD_DIAG_KEY) || 0) || 0; } catch (e) {}
-    if (now - last < 5000) return;
-    try { $persistentStore.write(String(now), PDD_DIAG_KEY); } catch (e) {}
-    pddLog(line);
-}
-
 function pddCaptureRequest(req) {
     const url = String((req && req.url) || "");
     const headers = (req && req.headers) || {};
@@ -164,9 +161,8 @@ function pddCaptureRequest(req) {
     const cookieMap = pddParseCookie(pddHeader(headers, "cookie"));
     if (Object.keys(cookieMap).length && pddMergeCookies(st[bucketName], cookieMap)) dirty = true;
 
-    const web = st.cookies || {};
     const api = st.apiCookies || {};
-    const ckEtag = cookieMap.ETag || cookieMap.etag || api.ETag || api.etag || web.ETag || web.etag || "";
+    const ckEtag = cookieMap.ETag || cookieMap.etag || api.ETag || api.etag || "";
     const hdrEtag = pddHeader(headers, "etag").trim();
     const etag = hdrEtag || ckEtag;
     if (etag && etag !== st.etag) {
@@ -174,40 +170,23 @@ function pddCaptureRequest(req) {
         dirty = true;
     }
 
-    // 头候选：兼容拼多多可能改用的字段名
-    let hdrToken = "";
-    let hdrTokenKey = "";
-    const hdrCandidates = ["accesstoken", "access-token", "pdd-token", "x-pdd-token", "x-auth-token"];
-    for (let i = 0; i < hdrCandidates.length; i++) {
-        const v = pddHeader(headers, hdrCandidates[i]).trim();
-        if (v) { hdrToken = v; hdrTokenKey = hdrCandidates[i]; break; }
-    }
-    // Cookie 候选：当前请求 Cookie / apiCookies / cookies 三处依次兜底
-    const tokenKeys = ["PDDAccessToken", "pdd_access_token", "access_token", "accesstoken", "pdd_token"];
-    let cookieToken = "";
-    let cookieTokenKey = "";
-    for (let i = 0; i < tokenKeys.length; i++) {
-        const k = tokenKeys[i];
-        const v = cookieMap[k] || api[k] || web[k] || "";
-        // 排除占位 / 无意义值
-        if (v && v !== "0" && v.toLowerCase() !== "undefined" && v.toLowerCase() !== "null") {
-            cookieToken = v; cookieTokenKey = k; break;
-        }
-    }
-    const token = hdrToken || cookieToken;
+    const hdrToken = pddHeader(headers, "accesstoken").trim();
+    const web = st.cookies || {};
 
-    if (token && token !== oldToken) {
-        st.token = token;
-        st.cookies = st.cookies || {};
-        st.cookies.PDDAccessToken = token;
+    if (hdrToken) {
+        if (hdrToken !== oldToken) {
+            st.token = hdrToken;
+            st.cookies = st.cookies || {};
+            st.cookies.PDDAccessToken = hdrToken;
+            dirty = true;
+        }
+    } else if (!oldToken && (web.PDDAccessToken || api.PDDAccessToken || cookieMap.PDDAccessToken)) {
+        st.token = web.PDDAccessToken || api.PDDAccessToken || cookieMap.PDDAccessToken;
         dirty = true;
     }
 
     const uidMatch = url.match(/[?&]pdduid=(\d+)/);
-    const uidCandidate = (uidMatch && uidMatch[1] !== "0" ? uidMatch[1] : "")
-        || (cookieMap.pdd_user_id && cookieMap.pdd_user_id !== "0" ? cookieMap.pdd_user_id : "")
-        || (api.pdd_user_id && api.pdd_user_id !== "0" ? api.pdd_user_id : "")
-        || (web.pdd_user_id && web.pdd_user_id !== "0" ? web.pdd_user_id : "");
+    const uidCandidate = (uidMatch && uidMatch[1] !== "0" ? uidMatch[1] : "") || (cookieMap.pdd_user_id && cookieMap.pdd_user_id !== "0" ? cookieMap.pdd_user_id : "") || (api.pdd_user_id && api.pdd_user_id !== "0" ? api.pdd_user_id : "") || (web.pdd_user_id && web.pdd_user_id !== "0" ? web.pdd_user_id : "");
     if (uidCandidate && uidCandidate !== "0" && uidCandidate !== st.uid) {
         st.uid = uidCandidate;
         dirty = true;
@@ -217,12 +196,6 @@ function pddCaptureRequest(req) {
         st.uin = uinCandidate;
         dirty = true;
     }
-
-    pddDiag("请求 " + String(req && req.method || "GET") + " " + url.slice(0, 120)
-        + " | 头凭证=" + (hdrTokenKey ? hdrTokenKey + "(" + hdrToken.length + ")" : "无")
-        + " | Cookie凭证=" + (cookieTokenKey ? cookieTokenKey + "(" + cookieToken.length + ")" : "无")
-        + " | Cookie字段=" + Object.keys(cookieMap).join(",")
-        + " | 已存token=" + (st.token ? "有" : "无"));
 
     const anti = pddHeader(headers, "anti-token").trim();
     if (anti && anti.length >= 20 && anti !== st.antiToken) {
@@ -272,6 +245,11 @@ function pddCaptureRequest(req) {
         }
     }
 
+    if (typeof $argument !== "undefined" && $argument && $argument.debug) {
+        pddLog("DEBUG " + url.slice(0, 100) + " | accesstoken头=" + (hdrToken ? "有" : "无")
+            + " | Cookie字段=" + Object.keys(cookieMap).join(",")
+            + " | 已存token=" + (st.token ? "有" : "无") + " | 已存uid=" + (st.uid ? "有" : "无"));
+    }
     const tokenChanged = !!(st.token && st.token !== oldToken);
     if (dirty) {
         st.updatedAt = Date.now();
@@ -288,7 +266,6 @@ function pddCaptureRequest(req) {
 }
 
 function pddBuildCookie(st) {
-    // 合并 apiCookies 与 cookies（web 优先），避免 api 域抓到的项被漏掉
     const map = Object.assign({}, st.apiCookies || {}, st.cookies || {});
     if (st.token) map.PDDAccessToken = st.token;
     if (st.uid) map.pdd_user_id = st.uid;
@@ -331,14 +308,14 @@ function pddPost(st, path, payload) {
         pddFetch(opts).then(res => {
             if (settled) return;
             settled = true;
-            clearTimeout(timer);
+            pddClearTimer(timer);
             let json = null;
             try { json = JSON.parse((res && res.body) || ""); } catch (e) { json = null; }
             resolve({ status: res && res.statusCode, json: json, body: (res && res.body) || "" });
         }, err => {
             if (settled) return;
             settled = true;
-            clearTimeout(timer);
+            pddClearTimer(timer);
             reject(new Error(pddError(err)));
         });
     });
@@ -581,12 +558,12 @@ function pddFetchPage(url, st) {
         pddFetch({ url: url, method: "GET", headers: headers }).then(res => {
             if (settled) return;
             settled = true;
-            clearTimeout(timer);
+            pddClearTimer(timer);
             resolve({ status: res && res.statusCode, body: (res && res.body) || "" });
         }, err => {
             if (settled) return;
             settled = true;
-            clearTimeout(timer);
+            pddClearTimer(timer);
             reject(new Error(pddError(err)));
         });
     });
