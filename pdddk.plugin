@@ -10,10 +10,10 @@ enabled = switch,true,type=boolean,tag=启用插件,desc=关闭后抓包与定�
 cron = input,"18 8 * * *",type=string,tag=打卡时间,desc=五段 cron：分 时 日 月 周，默认每天 08:18；例如 0 9 * * * 是每天 9:00
 
 [Script]
-# 抓包 CK：原 QX 三条 script-request-header 规则合并为一条（Loon HTTP 脚本第一条命中，脚本内按 host 自行分流）
-request if ${url} ~= /^https:\/\/(m\.pinduoduo\.net\/|api\.pinduoduo\.com\/api\/|mobile\.yangkeduo\.com\/)/ then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/pdddk_loon.js") with tag="拼多多CK捕获", timeout=20, enable=${enabled}
+# 抓包 CK：放宽到拼多多主域全子域（沿用 T3/途虎经验），脚本内按 host 自行分流
+request if ${url} ~= /^https?:\/\/([a-z0-9-]+\.)*(pinduoduo\.net|pinduoduo\.com|yangkeduo\.com)\// then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/pdddk_loon.js") with tag="拼多多CK捕获", timeout=20, enable=${enabled}
 # 定时打卡 + 消费券点亮
 cron ${cron} then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/pdddk_loon.js") with tag="拼多多每日打卡", timeout=300, enable=${enabled}
 
 [Mitm]
-hostname = %APPEND% m.pinduoduo.net, api.pinduoduo.com, mobile.yangkeduo.com
+hostname = *.pinduoduo.net, *.pinduoduo.com, *.yangkeduo.com

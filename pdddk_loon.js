@@ -5,7 +5,7 @@
 @Version：1.2.0
 说明：原 Quantumult X 脚本，已适配 Loon API（$persistentStore / $notification.post / $httpClient）。
       3 条 request-header 规则在 Loon 中合并为一条；脚本内部自动分流抓包与定时任务。
-      Loon 插件配置见 pdddk.plugin，MITM hostname = m.pinduoduo.net, api.pinduoduo.com, mobile.yangkeduo.com
+      Loon 插件配置见 pdddk.plugin，MITM hostname = *.pinduoduo.net, *.pinduoduo.com, *.yangkeduo.com
 */
 
 // ===== Loon 适配层：把 $httpClient 包装成 $task.fetch 风格的 Promise =====
@@ -139,6 +139,17 @@ function pddParseQuery(url) {
     return out;
 }
 
+// 诊断节流：只报字段有无，不打印凭证值
+const PDD_DIAG_KEY = "pdd_diag_last";
+function pddDiag(line) {
+    const now = Date.now();
+    let last = 0;
+    try { last = Number($persistentStore.read(PDD_DIAG_KEY) || 0) || 0; } catch (e) {}
+    if (now - last < 5000) return;
+    try { $persistentStore.write(String(now), PDD_DIAG_KEY); } catch (e) {}
+    pddLog(line);
+}
+
 function pddCaptureRequest(req) {
     const url = String((req && req.url) || "");
     const headers = (req && req.headers) || {};
@@ -153,7 +164,9 @@ function pddCaptureRequest(req) {
     const cookieMap = pddParseCookie(pddHeader(headers, "cookie"));
     if (Object.keys(cookieMap).length && pddMergeCookies(st[bucketName], cookieMap)) dirty = true;
 
-    const ckEtag = cookieMap.ETag || cookieMap.etag || "";
+    const web = st.cookies || {};
+    const api = st.apiCookies || {};
+    const ckEtag = cookieMap.ETag || cookieMap.etag || api.ETag || api.etag || web.ETag || web.etag || "";
     const hdrEtag = pddHeader(headers, "etag").trim();
     const etag = hdrEtag || ckEtag;
     if (etag && etag !== st.etag) {
@@ -162,30 +175,37 @@ function pddCaptureRequest(req) {
     }
 
     const hdrToken = pddHeader(headers, "accesstoken").trim();
-    const web = st.cookies || {};
+    // 兜底：当前请求 Cookie / apiCookies / cookies 三处任意一处有 PDDAccessToken 都认
+    const cookieToken = cookieMap.PDDAccessToken || api.PDDAccessToken || web.PDDAccessToken || "";
+    const token = hdrToken || cookieToken;
 
-    if (hdrToken) {
-        if (hdrToken !== oldToken) {
-            st.token = hdrToken;
-            st.cookies = st.cookies || {};
-            st.cookies.PDDAccessToken = hdrToken;
-            dirty = true;
-        }
-    } else if (!oldToken && web.PDDAccessToken) {
-        st.token = web.PDDAccessToken;
+    if (token && token !== oldToken) {
+        st.token = token;
+        st.cookies = st.cookies || {};
+        st.cookies.PDDAccessToken = token;
         dirty = true;
     }
 
     const uidMatch = url.match(/[?&]pdduid=(\d+)/);
-    const uidCandidate = (uidMatch && uidMatch[1] !== "0" ? uidMatch[1] : "") || (web.pdd_user_id && web.pdd_user_id !== "0" ? web.pdd_user_id : "");
+    const uidCandidate = (uidMatch && uidMatch[1] !== "0" ? uidMatch[1] : "")
+        || (cookieMap.pdd_user_id && cookieMap.pdd_user_id !== "0" ? cookieMap.pdd_user_id : "")
+        || (api.pdd_user_id && api.pdd_user_id !== "0" ? api.pdd_user_id : "")
+        || (web.pdd_user_id && web.pdd_user_id !== "0" ? web.pdd_user_id : "");
     if (uidCandidate && uidCandidate !== "0" && uidCandidate !== st.uid) {
         st.uid = uidCandidate;
         dirty = true;
     }
-    if (web.pdd_user_uin && web.pdd_user_uin !== st.uin) {
-        st.uin = web.pdd_user_uin;
+    const uinCandidate = cookieMap.pdd_user_uin || api.pdd_user_uin || web.pdd_user_uin || "";
+    if (uinCandidate && uinCandidate !== st.uin) {
+        st.uin = uinCandidate;
         dirty = true;
     }
+
+    pddDiag("请求 " + String(req && req.method || "GET") + " " + url.slice(0, 120)
+        + " | accesstoken头=" + (hdrToken ? "有(" + hdrToken.length + ")" : "无")
+        + " | Cookie.PDDAccessToken=" + (cookieMap.PDDAccessToken ? "有(" + cookieMap.PDDAccessToken.length + ")" : "无")
+        + " | Cookie.pdd_user_id=" + (cookieMap.pdd_user_id ? "有" : "无")
+        + " | 已存token=" + (st.token ? "有" : "无"));
 
     const anti = pddHeader(headers, "anti-token").trim();
     if (anti && anti.length >= 20 && anti !== st.antiToken) {
@@ -251,7 +271,8 @@ function pddCaptureRequest(req) {
 }
 
 function pddBuildCookie(st) {
-    const map = Object.assign({}, st.cookies || {});
+    // 合并 apiCookies 与 cookies（web 优先），避免 api 域抓到的项被漏掉
+    const map = Object.assign({}, st.apiCookies || {}, st.cookies || {});
     if (st.token) map.PDDAccessToken = st.token;
     if (st.uid) map.pdd_user_id = st.uid;
     if (st.uin) map.pdd_user_uin = st.uin;
