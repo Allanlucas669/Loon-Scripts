@@ -174,9 +174,26 @@ function pddCaptureRequest(req) {
         dirty = true;
     }
 
-    const hdrToken = pddHeader(headers, "accesstoken").trim();
-    // 兜底：当前请求 Cookie / apiCookies / cookies 三处任意一处有 PDDAccessToken 都认
-    const cookieToken = cookieMap.PDDAccessToken || api.PDDAccessToken || web.PDDAccessToken || "";
+    // 头候选：兼容拼多多可能改用的字段名
+    let hdrToken = "";
+    let hdrTokenKey = "";
+    const hdrCandidates = ["accesstoken", "access-token", "pdd-token", "x-pdd-token", "x-auth-token"];
+    for (let i = 0; i < hdrCandidates.length; i++) {
+        const v = pddHeader(headers, hdrCandidates[i]).trim();
+        if (v) { hdrToken = v; hdrTokenKey = hdrCandidates[i]; break; }
+    }
+    // Cookie 候选：当前请求 Cookie / apiCookies / cookies 三处依次兜底
+    const tokenKeys = ["PDDAccessToken", "pdd_access_token", "access_token", "accesstoken", "pdd_token"];
+    let cookieToken = "";
+    let cookieTokenKey = "";
+    for (let i = 0; i < tokenKeys.length; i++) {
+        const k = tokenKeys[i];
+        const v = cookieMap[k] || api[k] || web[k] || "";
+        // 排除占位 / 无意义值
+        if (v && v !== "0" && v.toLowerCase() !== "undefined" && v.toLowerCase() !== "null") {
+            cookieToken = v; cookieTokenKey = k; break;
+        }
+    }
     const token = hdrToken || cookieToken;
 
     if (token && token !== oldToken) {
@@ -202,9 +219,9 @@ function pddCaptureRequest(req) {
     }
 
     pddDiag("请求 " + String(req && req.method || "GET") + " " + url.slice(0, 120)
-        + " | accesstoken头=" + (hdrToken ? "有(" + hdrToken.length + ")" : "无")
-        + " | Cookie.PDDAccessToken=" + (cookieMap.PDDAccessToken ? "有(" + cookieMap.PDDAccessToken.length + ")" : "无")
-        + " | Cookie.pdd_user_id=" + (cookieMap.pdd_user_id ? "有" : "无")
+        + " | 头凭证=" + (hdrTokenKey ? hdrTokenKey + "(" + hdrToken.length + ")" : "无")
+        + " | Cookie凭证=" + (cookieTokenKey ? cookieTokenKey + "(" + cookieToken.length + ")" : "无")
+        + " | Cookie字段=" + Object.keys(cookieMap).join(",")
         + " | 已存token=" + (st.token ? "有" : "无"));
 
     const anti = pddHeader(headers, "anti-token").trim();
