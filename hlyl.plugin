@@ -1,0 +1,21 @@
+#!name = 活力伊利签到
+#!desc = 微信「伊利之家」小程序每日签到，显示日签与连签奖励、连续天数、本月签到天数、积分与成长值。首次需打开小程序首页让 Loon 捕获 access-token；登录态保存在本机，脚本不能独立续期，失效后重新打开小程序首页即可。建议开启 Loon Tunnel（增强模式）。原脚本：TG@ZenMoFiShi，Loon 插件适配。
+#!author = TG@ZenMoFiShi（Loon 适配）
+#!tag = 签到,伊利,小程序
+#!type = normal
+#!loon_version = 3.5.1(983)
+
+[Argument]
+enabled = switch,true,type=boolean,tag=启用插件,desc=关闭后抓包与定时签到都不执行
+cron = input,"23 8 * * *",type=string,tag=签到时间,desc=五段 cron，默认每天 08:23
+
+[Script]
+# 请求阶段：从 /gateway/api/ 请求头抓 access-token / tenant-id / UA / Referer
+request if ${url} ~= /^https?:\/\/([a-z0-9-]+\.)*digitalyili\.com\/gateway\/api\// then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/hlyl_loon.js") with tag="活力伊利CK捕获-请求", timeout=20, enable=${enabled}
+# 响应阶段：从 /gateway/api/auth/ 响应体兜底抓 accessToken 与手机号
+response if ${url} ~= /^https?:\/\/([a-z0-9-]+\.)*digitalyili\.com\/gateway\/api\/auth\// then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/hlyl_loon.js") with tag="活力伊利CK捕获-响应", timeout=20, requires_body=true, enable=${enabled}
+# 定时签到与查询
+cron ${cron} then script("https://raw.githubusercontent.com/Allanlucas669/Loon-Scripts/main/hlyl_loon.js") with tag="活力伊利每日签到", timeout=300, enable=${enabled}
+
+[Mitm]
+hostname = *.digitalyili.com
